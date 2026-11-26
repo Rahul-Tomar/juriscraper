@@ -54,9 +54,8 @@ class Site(OpinionSiteLinear):
     def _request_url_get(self, url):
         # header = {
         #     "User-Agent": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0"}
-        self.proxies = {
-            'http': 'socks5h://127.0.0.1:9050', 'https': 'socks5h://127.0.0.1:9050', }
-        self.request["response"] = requests.get(url=url,  proxies=self.proxies, verify=self.request["verify"], timeout=120, )
+        proxies = self.proxies
+        self.request["response"] = requests.get(url=url,  proxies=proxies, verify=self.request["verify"], timeout=120, )
 
     def get_class_name(self):
         return "b_ca1"

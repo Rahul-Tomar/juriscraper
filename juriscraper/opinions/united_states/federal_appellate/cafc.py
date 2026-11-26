@@ -238,8 +238,7 @@ class Site(OpinionSiteLinear):
         return "Fed. Cir."
 
     def get_hidden_token(self):
-        response = requests.get(url="https://www.cafc.uscourts.gov/home/case-information/opinions-orders/",proxies = {
-            'http': 'socks5h://127.0.0.1:9050', 'https': 'socks5h://127.0.0.1:9050', }
+        response = requests.get(url="https://www.cafc.uscourts.gov/home/case-information/opinions-orders/",proxies = self.proxies
         )
         return self._make_html_tree(response.text).xpath("//input[contains(@id,'wdtNonceFrontendServerSide_1')]/@value")[0]
 

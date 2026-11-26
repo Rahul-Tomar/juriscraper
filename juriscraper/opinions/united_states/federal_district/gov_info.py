@@ -37,15 +37,15 @@ class Site(OpinionSiteLinear):
             try:
                 # Get a new proxy from TorProxyGenerator
                 # proxy = self.proxy_generator.get_proxy()
-                self.proxies={
-                    'http': 'socks5h://127.0.0.1:9050',
-                    'https': 'socks5h://127.0.0.1:9050',
-                }
-                # us_proxy=CasemineUtil.get_us_proxy()
-                # # Setting in proxies header
-                # self.proxies = {
-                #     'http': f"http://{us_proxy.ip}:{us_proxy.port}", 'https': f"http://{us_proxy.ip}:{us_proxy.port}"
+                # self.proxies={
+                #     'http': 'socks5h://107.174.30.92:1080',
+                #     'https': 'socks5h://107.174.30.92:1080',
                 # }
+                us_proxy=CasemineUtil.get_us_proxy()
+                # # Setting in proxies header
+                self.proxies = {
+                    'http': f"http://{us_proxy.ip}:{us_proxy.port}", 'https': f"http://{us_proxy.ip}:{us_proxy.port}"
+                }
 
                 # Make the request
                 # self._request_url_post(self.url)
@@ -109,7 +109,8 @@ class Site(OpinionSiteLinear):
 
     def _process_html(self) -> None:
         self.json = self.html
-        if list(self.json["resultSet"]).__len__() == 0:
+
+        if not self.json["resultSet"]:
             return
         for row in self.json["resultSet"]:
             package_id = row["fieldMap"]["packageid"]
@@ -122,9 +123,12 @@ class Site(OpinionSiteLinear):
 
             date_str = date_finder.split("day, ")[1].strip(".")
             curr_date = datetime.strptime(date_str, "%B %d, %Y").strftime("%d/%m/%Y")
-            res = CasemineUtil.compare_date(self.crawled_till, curr_date)
-            if res == 1:
-                return
+
+            if not self.is_retro:
+                res = CasemineUtil.compare_date(self.crawled_till, curr_date)
+                if res == 1:
+                    return
+
             teaser = ''
             if dict(row["fieldMap"]).keys().__contains__("teaser"):
                 teaser = row["fieldMap"]["teaser"]
@@ -159,14 +163,63 @@ class Site(OpinionSiteLinear):
         self.method = "POST"
         self.request["headers"] = {
             'Host': 'www.govinfo.gov', 'User-Agent': 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:134.0) Gecko/20100101 Firefox/134.0', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.5', 'Accept-Encoding': 'gzip, deflate, br, zstd', 'Connection': 'keep-alive', 'Content-Type': 'application/json', }
-        flag = True
         page = 0
-        while flag:
-            self.parameters = '{"historical":false,"offset":' + str(page) + ',"query":"publishdate:range(' + start_date.strftime("%Y-%m-%d") + ',' + end_date.strftime("%Y-%m-%d") + ')","facetToExpand":"governmentauthornav","facets":{"accodenav":["USCOURTS"],"governmentauthornav":["' + self.court_name + '"]},"filterOrder":["accodenav","governmentauthornav"],"sortBy":"2","pageSize":100}'
+        page_size = 100
+        seen_pages = set()
+        total_fetched = 0
+
+        while True:
+
+            self.parameters = (
+                '{"historical":false,'
+                '"offset":' + str(page) +
+                ',"query":"publishdate:range(' +
+                start_date.strftime("%Y-%m-%d") + ',' +
+                end_date.strftime("%Y-%m-%d") +
+                ')","facetToExpand":"governmentauthornav",'
+                '"facets":{"accodenav":["USCOURTS"],'
+                '"governmentauthornav":["' + self.court_name + '"]},'
+                                                               '"filterOrder":["accodenav","governmentauthornav"],'
+                                                               '"sortBy":"2","pageSize":100}'
+            )
+
             self.parse()
-            if list(self.json["resultSet"]).__len__() == 0:
-                flag = False
+            results = self.json["resultSet"]
+
+            if not results:
+                print("NO MORE RESULTS")
+                break
+
+            # Use PDF/result URLs, not just package IDs,
+            # because one package may contain multiple opinions.
+            result_ids = tuple(
+                str(row.get("fieldMap", {}).get("url", ""))
+                for row in results
+            )
+
+            if result_ids in seen_pages:
+                raise RuntimeError(
+                    f"REPEATED PAGE DETECTED AT OFFSET {page}"
+                )
+
+            seen_pages.add(result_ids)
+
+            # print("FIRST RESULT :", result_ids[0])
+            # print("LAST RESULT  :", result_ids[-1])
+
+            total_fetched += len(results)
+
+            # print("TOTAL FETCHED :", total_fetched)
+
+            if len(results) < page_size:
+                print("LAST PAGE REACHED")
+                break
+
             page += 1
+
+
+        # print("TOTAL RECORDS FETCHED :", total_fetched)
+
         return 0
 
     @override
